@@ -1,0 +1,21 @@
+name: Notify Gitee mirror of a stable release
+on:
+  release:
+    types: [published, released, edited]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  notify:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Dispatch stable release check
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Configure MIRROR_DISPATCH_TOKEN in repository Actions secrets"
+            exit 1
+          fi
+          gh workflow run gitee-update-mirror.yml --repo AIGCTV/Vplugins-backup --ref Vplugins_V2
