@@ -1,21 +1,38 @@
+# Deploy this file to AIGCTV/Vplugins-releases/.github/workflows/notify-gitee-mirror.yml.
+# It is intentionally outside this private repository's active workflows directory.
 name: Notify Gitee mirror of a stable release
+run-name: Notify Gitee mirror for ${{ inputs.tag || github.event.release.tag_name }}
 on:
   release:
-    types: [published, released, edited]
+    types: [released]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Stable release tag to resend (for example v1.3.4)'
+        required: true
+        type: string
 permissions: {}
 jobs:
   notify:
-    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    if: github.repository == 'AIGCTV/Vplugins-releases' && (github.event_name == 'workflow_dispatch' || (github.event.action == 'released' && !github.event.release.draft && !github.event.release.prerelease))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Dispatch stable release check
+      - name: Dispatch the released tag to the private mirror workflow
         env:
           GH_TOKEN: ${{ secrets.MIRROR_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Configure MIRROR_DISPATCH_TOKEN in repository Actions secrets"
+            echo '::error::Configure MIRROR_DISPATCH_TOKEN with Actions write access to AIGCTV/Vplugins-backup'
             exit 1
           fi
-          gh workflow run gitee-update-mirror.yml --repo AIGCTV/Vplugins-backup --ref Vplugins_V2
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh workflow run gitee-update-mirror.yml \
+            --repo AIGCTV/Vplugins-backup --ref Vplugins_V2 \
+            -f "tag=$RELEASE_TAG"
+      - name: Explain recovery after notification failure
+        if: failure()
+        run: echo '::error::Release notification failed. Run gitee-update-mirror.yml in AIGCTV/Vplugins-backup with this release tag after fixing credentials or connectivity.'
