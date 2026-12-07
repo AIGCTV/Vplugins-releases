@@ -1,8 +1,13 @@
 name: Notify Gitee mirror of a stable release
 on:
   release:
-    types: [published, released, edited]
+    types: [released]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable GitHub release tag (e.g. v1.3.4)
+        required: true
+        type: string
 permissions: {}
 jobs:
   notify:
@@ -12,10 +17,15 @@ jobs:
     steps:
       - name: Dispatch stable release check
         env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
           GH_TOKEN: ${{ secrets.MIRROR_DISPATCH_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::error::Configure MIRROR_DISPATCH_TOKEN in repository Actions secrets"
             exit 1
           fi
-          gh workflow run gitee-update-mirror.yml --repo AIGCTV/Vplugins-backup --ref Vplugins_V2
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a stable release tag such as v1.3.4"
+            exit 1
+          fi
+          gh workflow run gitee-update-mirror.yml --repo AIGCTV/Vplugins-backup --ref Vplugins_V2 -f tag="$RELEASE_TAG"
